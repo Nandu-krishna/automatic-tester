@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>🧪 AI Web Testing Agent</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="container">
+    <h1>🧪 AI Web Testing Agent</h1>
+    
+    <div class="input-section">
+      <label>🎯 Quick Select URL:</label>
+      <div class="radio-group">
+        <label class="radio-label">
+          <input type="radio" name="urlSelect" value="https://amexdining.com/" onchange="updateUrl(this.value)">
+          <span>🍽️ Amex Dining</span>
+        </label>
+        <label class="radio-label">
+          <input type="radio" name="urlSelect" value="https://amexdining.com/us" onchange="updateUrl(this.value)">
+          <span>🍽️ Amex Dining US</span>
+        </label>
+        <label class="radio-label">
+          <input type="radio" name="urlSelect" value="https://giftable.me/" onchange="updateUrl(this.value)">
+          <span>🎁 Giftable.me</span>
+        </label>
+        <label class="radio-label">
+          <input type="radio" name="urlSelect" value="https://krowdit.com/" onchange="updateUrl(this.value)">
+          <span>💳 Krowdit</span>
+        </label>
+      </div>
+      
+      <label>🌐 App URL:</label>
+      <input type="text" id="baseUrl" placeholder="https://your-app.com" value="https://amexdining.com/">
+      
+      <label>🧪 Test Description:</label>
+      <textarea id="testDescription" rows="4" placeholder="Go to homepage, find sign in button, click it, check if login form appears">Search for restaurant "The Wolseley Piccadilly" on the website, locate it in the results, and extract the exact cashback percentage or offer amount displayed for this restaurant</textarea>
+      
+      <button onclick="runTest()">🚀 Run Test</button>
+    </div>
+
+    <div id="loading" class="loading hidden">⏳ Running test... (2-3 min)</div>
+    
+    <div id="results" class="results hidden">
+      <h3>📊 Test Results</h3>
+      <div id="test-steps"></div>
+      <div id="final-result"></div>
+    </div>
+  </div>
+
+  <script>
+    function updateUrl(url) {
+      document.getElementById('baseUrl').value = url;
+    }
+
+    async function runTest() {
+      const baseUrl = document.getElementById('baseUrl').value;
+      const testDescription = document.getElementById('testDescription').value;
+      
+      if (!testDescription.trim()) {
+        alert('Please enter a test description');
+        return;
+      }
+
+      // Show loading
+      document.getElementById('loading').classList.remove('hidden');
+      document.getElementById('results').classList.add('hidden');
+      
+      try {
+        const response = await fetch('/api/run-test', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ testDescription, baseUrl })
+        });
+
+        const result = await response.json();
+        
+        // Show results
+        displayResults(result);
+      } catch (error) {
+        const errorMsg = error.message || 'Unknown error';
+        if (errorMsg.includes('API LIMIT') || errorMsg.includes('rate limit') || errorMsg.includes('429')) {
+          alert('⚠️ API LIMIT EXCEEDED\n\nYour free tier limit has been reached.\n\nPlease wait a while or upgrade your BrowserBase/Groq account.');
+        } else {
+          alert('Test failed: ' + errorMsg);
+        }
+      } finally {
+        document.getElementById('loading').classList.add('hidden');
+      }
+    }
+
+    function displayResults(result) {
+      // Handle case where response might not have expected structure
+      if (!result || typeof result !== 'object') {
+        alert('Invalid response from server');
+        return;
+      }
+
+      // Display steps if they exist
+      if (result.steps && Array.isArray(result.steps)) {
+        document.getElementById('test-steps').innerHTML = 
+          result.steps.map(step => `
+            <div class="step ${step.status}">
+              <strong>Step ${step.step}:</strong> ${step.action} 
+              <span>${step.status.toUpperCase()}</span>
+              <small>${step.details || ''}</small>
+              ${step.screenshot ? `
+                <div class="screenshot-container">
+                  <img src="data:image/png;base64,${step.screenshot}" 
+                       alt="Step ${step.step} screenshot" 
+                       class="step-screenshot"
+                       onclick="this.classList.toggle('expanded')">
+                  <small class="screenshot-hint">📸 Click to expand</small>
+                </div>
+              ` : ''}
+            </div>
+          `).join('');
+      } else {
+        document.getElementById('test-steps').innerHTML = 
+          '<div class="step fail">No test steps returned from AI</div>';
+      }
+
+      // Display final result if it exists
+      if (result.final_result) {
+        const stats = result.statistics ? 
+          `<div class="stats">${result.statistics.passed}/${result.statistics.total} steps passed (${result.statistics.passRate}%)</div>` : '';
+        
+        document.getElementById('final-result').innerHTML = 
+          `<div class="final-result ${result.final_result.toLowerCase().replace(' ', '-')}">
+            🎯 FINAL: <strong>${result.final_result}</strong>
+            ${stats}
+            ${result.analysis ? `<div class="analysis">${result.analysis}</div>` : ''}
+          </div>`;
+      } else {
+        document.getElementById('final-result').innerHTML = 
+          '<div class="final-result fail">Test execution incomplete</div>';
+      }
+
+      // Display summary screenshots if provided (first/middle/last)
+      const summaryScreenshots = Array.isArray(result.screenshots) ? result.screenshots : [];
+      if (summaryScreenshots.length) {
+        const gallery = summaryScreenshots.map((shot, idx) => `
+          <div class="screenshot-container">
+            <img src="data:image/png;base64,${shot}" 
+                 alt="Summary screenshot ${idx + 1}" 
+                 class="step-screenshot"
+                 onclick="this.classList.toggle('expanded')">
+            <small class="screenshot-hint">📸 Click to expand (summary ${idx + 1})</small>
+          </div>
+        `).join('');
+
+        document.getElementById('test-steps').insertAdjacentHTML('beforeend', `
+          <div class="step pass">
+            <strong>Screenshots (summary)</strong>
+            ${gallery}
+          </div>
+        `);
+      }
+
+      document.getElementById('results').classList.remove('hidden');
+    }
+  </script>
+</body>
+</html>
